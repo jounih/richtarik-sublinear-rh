@@ -1,5 +1,8 @@
 # Sublinear $\sqrt{N}$ and Linear $N$ Acceleration for Richtárik's Convex-Optimization RH Criterion
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25671501.svg)](https://doi.org/10.5281/zenodo.25671501)
+
+
 Companion paper, exact $O(N \log N)$ C99/Python solvers, general-purpose Rank-$r$ Spike-Deflated Chebyshev $\nu=\frac{1}{2}$ + Uniform Kaczmarz library, and zero-Mathlib Lean 4.37.1 formal certificate (`51` theorems, `leanchecker --fresh` clean).
 
 ## Main Results
