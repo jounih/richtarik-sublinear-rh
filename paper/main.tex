@@ -1,0 +1,457 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\norm}[1]{\left\|#1\right\|_2}
+\newcommand{\fnorm}[1]{\left\|#1\right\|_F}
+\newcommand{\opnorm}[1]{\left\|#1\right\|_{\mathrm{op}}}
+
+\title{Sublinear $\sqrt{N}$ and Linear $N$ Acceleration for Richt\'arik's\\
+Convex-Optimization Riemann Hypothesis Criterion}
+\author{Jouni Helminen}
+\date{December 26, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Richt\'arik (2026) recently formulated the Riemann Hypothesis (RH) as an iteration-complexity threshold for unaccelerated gradient descent (GD) on the $N \times N$ integer-quotient least-squares problem $\min_{y \in \R^N} \frac{1}{2}\norm{U^\top y - w}^2$, where $U_{m,n} = \lfloor m/n \rfloor$ and $w_n = N + 1 - n$: with step size $h_N = 1/(2N^3)$, the relative residual after $k_N = N^2$ steps vanishes as $N \to \infty$ if and only if RH holds, at a naive arithmetic cost of $O(N^4)$ flops and $O(N^2)$ memory.
+
+We uncover the exact spectral and algebraic structure behind this $N^2$ bottleneck and collapse the complexity across four tiers:
+\begin{enumerate}
+  \item \textbf{Exact $O(N \log N)$ matrix-vector products and closed-form M\"obius inverse:} Summation by parts factors $U^\top y$ and $U r$ into suffix/prefix sums and divisor sieves requiring $O(N \log N)$ flops and $O(N)$ memory with zero matrix storage.
+  \item \textbf{Exact rank-1 spectral gap ($s_2(U)^2 < N^2$):} Writing $U = a b^\top - E$ with $a_m = m$ and $b_n = 1/n$ leaves every entry $E_{m,n} \in [0,1)$, so $\fnorm{E}^2 < N^2$ for all $N \ge 1$. Thus the single trivial spike $s_1(U)^2 \sim \frac{\pi^2}{18}N^3$ accounts for an entire factor of $N$ in Richt\'arik's step size, while the entire non-trivial spectrum on $a^\perp = \{y : \sum_{m=1}^N m y_m = 0\}$ satisfies $\opnorm{Q U^\top|_{a^\perp}}^2 < N^2$ and accepts step size $h_N^\perp = 1/(2N^2)$.
+  \item \textbf{Quadratic acceleration via Chebyshev $\nu=\frac{1}{2}$ semi-iteration:} Replacing GD by the 3-term second-kind Chebyshev filter $p_k(u) = U_k(1-2u)/(k+1)$ halves every iteration-complexity exponent in Richt\'arik's monograph. Without deflation, the RH test budget drops from $N^2$ to linear $k_N = N$ ($O(N^2 \log N)$ flops). Combined with rank-1 deflation on $a^\perp$, GD drops to linear $k_N = N$ and Chebyshev $\nu=\frac{1}{2}$ collapses the RH equivalence test to \emph{sublinear} $k_N = \lceil\sqrt{N}\rceil$ steps ($O(N^{3/2}\log N)$ total flops, $O(N)$ memory) and unconditional convergence ($\Theta \le 1$) from $N^3$ to linear $k_N = N$.
+  \item \textbf{Uniform randomized Kaczmarz collapse ($358\mathrm{M}\times \to 2.67\times$ row-norm flattening):} In Richt\'arik's stochastic Kaczmarz analysis~\cite[\S2.5]{richtarik2026}, row $n=1$ consumes $6/\pi^2 \approx 60.8\%$ of all updates while row squared norms span $\Theta(N^3)$ ($3.58 \times 10^8\times$ at $N=1{,}024$). On $a^\perp$, row $1$ vanishes identically ($E_{m,1} = 0$) and rows $2,\dots,N$ flatten to $[N/8, N/3]$ (a bounded $8/3 \approx 2.67\times$ spread independent of $N$), letting \emph{uniform} randomized Kaczmarz beat $N^2$ importance-sampled Kaczmarz steps in linear $k_N = N$ steps.
+  \item \textbf{Golden-pair positivity and two diagnostic traps:} Pairing two Chebyshev degrees $k_1 = \lfloor k/2\rfloor$ and $k_2 = \lfloor k/(2\phi)\rfloor$ yields a nonnegative polynomial of degree at most $k$ with an asymptotic low-frequency floor and exact little-$o$ norm bound $\norm{y_k} = o(k\sqrt{N})$. Conversely, we show why unregularized conjugate gradients (CGNR) cannot test RH at $k_N = N$ (Cayley--Hamilton exact collapse) and why row-Jacobi preconditioning $\mathrm{diag}(n) U^\top$ reduces $\kappa(U^\top)$ from $O(N^2)$ to $O(N)$ precisely by shifting the Mellin--Plancherel abscissa from $\sigma = \frac{1}{2}$ to $\sigma = \frac{3}{2}$, destroying RH sensitivity.
+\end{enumerate}
+The finite algebraic, spectral, combinatorial, and Krylov core is machine-checked in zero-Mathlib Lean~4.37.1 (\texttt{leanchecker --fresh}, 0 axioms, 0 \texttt{sorry}), and our C99 implementation executes the sublinear $\sqrt{N}$ criterion up to $N = 65{,}536$ in $0.51\,$s on a single laptop CPU.
+\end{abstract}
+
+\section{Introduction}
+
+For each integer $N \ge 1$, let $U \in \R^{N \times N}$ be the lower-triangular unit-diagonal integer matrix and $w \in \R^N$ the linear ramp target defined by
+\begin{equation}\label{eq:system}
+  U_{m,n} = \left\lfloor \frac{m}{n} \right\rfloor, \qquad
+  w_n = N + 1 - n \qquad (1 \le m, n \le N),
+\end{equation}
+with least-squares objective and relative residual
+\begin{equation}\label{eq:objective}
+  f_N(y) = \frac{1}{2}\norm{U^\top y - w}^2, \qquad
+  e_N(y) = \frac{\norm{U^\top y - w}}{\norm{w}}.
+\end{equation}
+In~\cite{richtarik2026}, Richt\'arik proves that fixed-step gradient descent from $y_0 = 0$ with step size $h_N = 1/(2N^3)$,
+\begin{equation}\label{eq:gd}
+  y_{j+1} = y_j - h_N U(U^\top y_j - w) \qquad (j \ge 0),
+\end{equation}
+encodes the Riemann Hypothesis ($\mathrm{RH}$, i.e., $\Theta := \sup\{\operatorname{Re}\rho : \zeta(\rho)=0\} = \frac{1}{2}$) in its finite-time iteration complexity: setting $E_N = e_N(y_{k_N})$ at $k_N = N^2$,
+\[
+  \mathrm{RH} \iff \lim_{N \to \infty} E_N = 0 \iff \liminf_{N \to \infty} E_N = 0.
+\]
+More generally, $E_N \to 0$ unconditionally requires $k_N/N \to \infty$, holds under RH for every $k_N/N \to \infty$, fails whenever $\zeta(\beta + i\gamma) = 0$ with $\beta > \frac{1}{2}$ unless $k_N / N^{3/2+\beta} \to \infty$ (sharpened via Jutila short differences in~\cite[Corollary~A.14.2]{richtarik2026} to $\liminf \frac{\log k_N}{\log N} \ge r_-(\Theta) := \frac{7+2\Theta}{5-2\Theta}$), and holds unconditionally at cubic budget $k_N = N^3$ (with $\Theta < 1$ equivalent to convergence at some fixed $r < 3$).
+
+Throughout~\cite{richtarik2026}, only first-order unaccelerated iterations (Landweber gradient descent and randomized Kaczmarz) are analyzed, and $U^\top y$ is treated as a dense $N \times N$ matrix product. Implementing the $k_N = N^2$ test directly therefore costs $O(N^4)$ arithmetic operations and $O(N^2)$ memory.
+
+In this note we show that two independent structural obstructions inflate Richt\'arik's complexity from $O(N^{3/2}\log N)$ to $O(N^4)$:
+\begin{enumerate}
+  \item \emph{Rank-1 spectral domination:} Writing $\lfloor m/n \rfloor = m/n - E_{m,n}$ isolates a single trivial rank-1 outer product $R = a b^\top$ ($a_m = m$, $b_n = 1/n$) whose squared singular value $s_1(U)^2 \sim \frac{\pi^2}{18}N^3$ forces $h_N = O(N^{-3})$, even though every entry of $E$ lies in $[0,1)$ and therefore \emph{all} $N-1$ remaining singular values satisfy $s_2(U)^2 \le \fnorm{E}^2 < N^2$. Explicit projection onto $a^\perp$ (with zero SVD) immediately multiplies the admissible step size by $N$, collapsing every iteration count by a full factor of $N$.
+  \item \emph{Unaccelerated Landweber filtering:} The polynomial filter $(1-u)^k$ resolves eigenvalues only down to $u \sim 1/k$ while allowing iterate norm growth $O(\sqrt{k})$. Replacing it with the explicit 3-term Chebyshev $\nu=\frac{1}{2}$ semi-iteration $p_k(u) = U_k(1-2u)/(k+1)$ resolves $u \sim 1/k^2$ with iterate norm $O(k)$, halving every remaining exponent in~\cite{richtarik2026}.
+\end{enumerate}
+Combined with exact $O(N \log N)$ summation-by-parts matrix-vector products, this yields the four-tier complexity collapse summarized in Table~\ref{tab:ladder}.
+
+\begin{table}[t]
+\centering
+\caption{Four-tier iteration-complexity collapse for Richt\'arik's objective $e_N(y) = \norm{U^\top y - w}/\norm{w}$, with Jutila bounds $r_-(\Theta) = \frac{7+2\Theta}{5-2\Theta}$ and $r_+(\Theta) = \frac{5+4\Theta}{3}$~\cite[Corollary~A.14.2]{richtarik2026}.}
+\label{tab:ladder}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Method & Step / Cost & RH Min $k_N$ & Test & Off-line ($\beta>\frac{1}{2}$) & Uncond. & Total Ops \\
+\midrule
+GD~\cite{richtarik2026} & $\frac{1}{2N^3}$ / $O(N^2)$ & $k_N/N\to\infty$ & $N^2$ & $N^{3/2+\beta}$ ($N^{r_-}$) & $N^3$ & $O(N^4)$ \\
+Cheb-$\frac{1}{2}$ (Thm.~\ref{thm:cheb}) & $\frac{1}{2N^3}$ / $O(N\log N)$ & $k_N/\sqrt{N}\to\infty$ & $N$ & $N^{3/4+\beta/2}$ ($N^{r_-/2}$) & $N^{3/2}$ & $O(N^2\log N)$ \\
+Defl.\ GD (Thm.~\ref{thm:defl}) & $\frac{1}{2N^2}$ / $O(N\log N)$ & $k_N\to\infty$ & $N$ & $N^{1/2+\beta}$ ($N^{r_--1}$) & $N^2$ & $O(N^2\log N)$ \\
+Defl.\ Ch-$\frac{1}{2}$ (Thm.~\ref{thm:defl}) & $\frac{1}{2N^2}$ / $O(N\log N)$ & $k_N\to\infty$ & $\lceil\sqrt{N}\rceil$ & $N^{1/4+\beta/2}$ ($N^{\frac{r_--1}{2}}$) & $N$ & $O(N^{3/2}\log N)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{remark}[Reformulation vs.\ Proof Strategy]
+Like~\cite{richtarik2026}, all criteria in Table~\ref{tab:ladder} are equivalent reformulations of RH; because the RH convergence rate $E_N \asymp (\log k_N)^{-1/2}$ is logarithmic, finite-$N$ residuals do not certify RH (as~\cite[\S2.3.3.1]{richtarik2026} notes, the unconditional limit is already $< 2 \times 10^{-18}$ from verified zero heights). The value of Theorems~\ref{thm:spectral}--\ref{thm:traps} is structural and algorithmic: they pinpoint the exact rank-1 + Landweber origin of the $N^2$ barrier, cut the computational cost by $O(N^{5/2}/\log N)$, and clarify two subtle traps (adaptive Krylov collapse and row-Jacobi Mellin shifts) for anyone applying modern numerical linear algebra to Nyman--Beurling operators.
+\end{remark}
+
+\section{Exact \texorpdfstring{$O(N\log N)$}{O(N log N)} Factorization and Rank-1 Spectral Anatomy}
+
+\begin{theorem}[Summation-by-Parts Matvec and M\"obius Inverse]\label{thm:nlogn}
+For every $N \ge 1$ and all vectors $y, r \in \R^N$:
+\begin{enumerate}
+  \item Defining the suffix sums $Y_j = \sum_{m=j}^N y_m$ ($1 \le j \le N$), one has
+  \begin{equation}\label{eq:matvec_ut}
+    (U^\top y)_n = \sum_{k=1}^{\lfloor N/n \rfloor} Y_{kn} \qquad (1 \le n \le N).
+  \end{equation}
+  \item Defining the divisor-sieve sums $Z_d = \sum_{n \mid d,\, 1 \le n \le N} r_n$ ($1 \le d \le N$), one has
+  \begin{equation}\label{eq:matvec_u}
+    (U r)_m = \sum_{d=1}^{m} Z_d \qquad (1 \le m \le N).
+  \end{equation}
+  \item Both~\eqref{eq:matvec_ut} and~\eqref{eq:matvec_u} execute in $\sum_{n=1}^N \lfloor N/n \rfloor = N \log N + O(N)$ additions and $O(N)$ memory without materializing $U$.
+  \item The unique exact solution $y^*$ of $U^\top y^* = w$ is given in $O(N \log N)$ operations by
+  \begin{equation}\label{eq:mobius}
+    Y_j^* = \sum_{d=1}^{\lfloor N/j \rfloor} \mu(d)(N + 1 - dj), \qquad
+    y_j^* = Y_j^* - Y_{j+1}^* \qquad (1 \le j \le N,\; Y_{N+1}^* = 0),
+  \end{equation}
+  where $\mu$ is the M\"obius function.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For~\eqref{eq:matvec_ut}, write $\lfloor m/n \rfloor = \sum_{k=1}^{\lfloor N/n \rfloor} \mathbf{1}[kn \le m]$ and swap the finite sums:
+\[
+  (U^\top y)_n = \sum_{m=1}^N \sum_{k=1}^{\lfloor N/n \rfloor} \mathbf{1}[kn \le m]\, y_m
+               = \sum_{k=1}^{\lfloor N/n \rfloor} \sum_{m=kn}^N y_m
+               = \sum_{k=1}^{\lfloor N/n \rfloor} Y_{kn}.
+\]
+For~\eqref{eq:matvec_u}, write $\lfloor m/n \rfloor = \sum_{d=1}^m \mathbf{1}[n \mid d]$ and swap sums:
+\[
+  (U r)_m = \sum_{n=1}^N \sum_{d=1}^m \mathbf{1}[n \mid d]\, r_n
+          = \sum_{d=1}^m \sum_{n \mid d} r_n
+          = \sum_{d=1}^m Z_d.
+\]
+(Note that specializing $r_n = \Lambda(n)$, the von Mangoldt function, immediately recovers Legendre's identity $(U\Lambda)_m = \sum_{d=1}^m \log d = \log(m!)$ used in~\cite[Part~III]{richtarik2026}.) Finally,~\eqref{eq:matvec_ut} says $w_n = \sum_{k=1}^{\lfloor N/n\rfloor} Y_{kn}^*$; applying M\"obius inversion on the poset $\{1,\dots,N\}$ gives $Y_j^* = \sum_{d=1}^{\lfloor N/j\rfloor} \mu(d) w_{dj}$, and telescoping recovers $y_j^* = Y_j^* - Y_{j+1}^*$.
+\end{proof}
+
+\begin{theorem}[Exact Rank-1 Spectral Anatomy and Deflation]\label{thm:spectral}
+Let $a = (1, 2, \dots, N)^\top \in \R^N$, $\hat{a} = a/\norm{a}$, $u_1 = U^\top \hat{a}$, $\hat{u}_1 = u_1/\norm{u_1}$, and define the orthogonal projectors $P = I - \hat{a}\hat{a}^\top$ (onto $a^\perp$) and $Q = I - \hat{u}_1\hat{u}_1^\top$. Let $A_\perp := Q U^\top P$. Then for \emph{every} integer $N \ge 1$:
+\begin{enumerate}
+  \item Setting $R_{m,n} = m/n$ (rank $1$) and $E = R - U$, every entry satisfies
+  \begin{equation}\label{eq:E_entry}
+    E_{m,n} = \frac{m \bmod n}{n} \in [0, 1) \qquad (1 \le m, n \le N),
+  \end{equation}
+  where $m \bmod n \in \{0, 1, \dots, n-1\}$ is the Euclidean remainder. Consequently $\fnorm{E}^2 < N^2$.
+  \item The second singular value of $U$ and the operator norm of $A_\perp$ satisfy
+  \begin{equation}\label{eq:spectral_gap}
+    s_2(U)^2 \le \opnorm{E}^2 \le \fnorm{E}^2 < N^2, \qquad
+    \opnorm{A_\perp}^2 \le \opnorm{U^\top P}^2 = \opnorm{E^\top P}^2 \le \fnorm{E}^2 < N^2.
+  \end{equation}
+  \item Meanwhile $\norm{U^\top \hat{a}} \ge \norm{a} = \norm{w} \ge N^{3/2}/\sqrt{3}$, and in fact $s_1(U)^2 \sim \frac{\pi^2}{18}N^3$.
+  \item For every $y_\perp \in a^\perp$, choosing the unique optimal spike coefficient
+  \begin{equation}\label{eq:alpha_opt}
+    \alpha(y_\perp) := \frac{\hat{u}_1^\top (w - U^\top y_\perp)}{\norm{u_1}}, \qquad
+    y_{\mathrm{tot}} := \alpha(y_\perp)\hat{a} + y_\perp,
+  \end{equation}
+  yields the exact full-space residual identity and norm bound
+  \begin{equation}\label{eq:defl_identities}
+    \norm{U^\top y_{\mathrm{tot}} - w} = \norm{A_\perp y_\perp - Q w}, \qquad
+    |\alpha(y_\perp)| \le 1 + \frac{\sqrt{3}}{\sqrt{N}}\norm{y_\perp}.
+  \end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(1) By Euclidean division $m = n \lfloor m/n \rfloor + (m \bmod n)$ with $0 \le m \bmod n < n$, dividing by $n$ gives $E_{m,n} = m/n - \lfloor m/n \rfloor = (m \bmod n)/n \in [0, 1)$. Summing $E_{m,n}^2 < 1$ over all $N^2$ pairs yields $\fnorm{E}^2 < N^2$.
+
+(2) Since $\operatorname{rank}(R) = 1$, the Weyl (Eckart--Young) singular-value inequality yields $s_2(U) \le \opnorm{U - R} = \opnorm{E} \le \fnorm{E} < N$. For any $y \in \R^N$, $(R^\top P y)_n = \frac{1}{n} a^\top (P y) = 0$, hence $U^\top P = -E^\top P$ and $\opnorm{A_\perp} = \opnorm{Q E^\top P} \le \opnorm{E} \le \fnorm{E} < N$.
+
+(3) Since $w$ reverses $a$, $\norm{w}^2 = \norm{a}^2 = \sum_{m=1}^N m^2 = \frac{N(N+1)(2N+1)}{6} \ge \frac{N^3}{3}$. Moreover, row $n=1$ of $U^\top$ has entries $\lfloor m/1 \rfloor = m$, so $(U^\top \hat{a})_1 = a^\top \hat{a} = \norm{a}$, giving $\norm{u_1} = \norm{U^\top \hat{a}} \ge \norm{a} = \norm{w}$. Since $\fnorm{U}^2 = \sum_{n=1}^N \sum_{m=n}^N \lfloor m/n\rfloor^2 \sim \frac{\zeta(2)}{3}N^3 = \frac{\pi^2}{18}N^3$ and $\fnorm{E}^2 < N^2$, $s_1(U)^2 \sim \frac{\pi^2}{18}N^3$.
+
+(4) Because $U^\top(\alpha \hat{a} + y_\perp) - w = \alpha \norm{u_1}\hat{u}_1 - (w - U^\top y_\perp)$ and $Q = I - \hat{u}_1\hat{u}_1^\top$, minimizing over $\alpha \in \R$ sets $\alpha = \alpha(y_\perp)$ and leaves the exact orthogonal component $Q(U^\top y_\perp - w) = A_\perp y_\perp - Q w$. By Cauchy--Schwarz, (2), and (3),
+\[
+  |\alpha(y_\perp)|
+  \le \frac{\norm{w} + \norm{U^\top P y_\perp}}{\norm{u_1}}
+  \le \frac{\norm{w} + N\norm{y_\perp}}{\norm{w}}
+  = 1 + \frac{N}{\norm{w}}\norm{y_\perp}
+  \le 1 + \frac{\sqrt{3}}{\sqrt{N}}\norm{y_\perp}. \qedhere
+\]
+\end{proof}
+
+\begin{remark}
+Notice also that $\opnorm{U}^2 \le \fnorm{U}^2 \le N^3$ for \emph{every} $N \ge 1$ (checked directly for $N=1,2$, where $\fnorm{U}^2/N^3 = 1, \frac{3}{4}$, and for $N \ge 3$ via $\fnorm{U}^2 \le \frac{\pi^2}{36}N(N+1)(2N+1) < N^3$). Thus Richt\'arik's step size $h_N = \frac{1}{2N^3}$ already satisfies $h_N \opnorm{U}^2 \le \frac{1}{2}$ for all $N \ge 1$---a factor of $\approx 1.64$ tighter than $\zeta(2)/2$ in~\cite[Eq.~(2.2.2)]{richtarik2026}---allowing Chebyshev $\nu=\frac{1}{2}$ to run at the \emph{exact same} step size $h_N = 1/(2N^3)$.
+\end{remark}
+
+\section{Chebyshev \texorpdfstring{$\nu = \frac{1}{2}$}{nu = 1/2} Acceleration and Elementary Filter Bounds}
+
+Let $U_k(x)$ denote the Chebyshev polynomial of the second kind ($U_0(x) = 1$, $U_1(x) = 2x$, $U_{k+1}(x) = 2x U_k(x) - U_{k-1}(x)$, so $U_k(\cos\theta) = \frac{\sin((k+1)\theta)}{\sin\theta}$). Define the normalized degree-$k$ residual polynomial
+\begin{equation}\label{eq:cheb_poly}
+  p_k(u) := \frac{U_k(1 - 2u)}{k + 1} = \frac{\sin((k+1)\theta)}{(k+1)\sin\theta}, \qquad
+  u = \sin^2\!\left(\frac{\theta}{2}\right) \in \left[0, \frac{1}{2}\right] \iff \theta \in \left[0, \frac{\pi}{2}\right].
+\end{equation}
+This is the classical Nemirovski--Polyak / Brakhage $\nu = \frac{1}{2}$ semi-iterative polynomial~\cite{brakhage1987,hanke1991}.
+
+\begin{lemma}[Exact Elementary Bounds and 3-Term Recurrence for $p_k$]\label{lem:cheb_bounds}
+For every integer $k \ge 0$ and every $u \in (0, \frac{1}{2}]$:
+\begin{enumerate}
+  \item \emph{Normalization and contraction:} $p_k(0) = 1$ and $|p_k(u)| \le 1$.
+  \item \emph{Quadratic spectral suppression:}
+  \begin{equation}\label{eq:cheb_supp}
+    (k + 1)\sqrt{u}\,|p_k(u)| \le \frac{1}{\sqrt{2}}.
+  \end{equation}
+  \item \emph{Linear iterate-norm growth:}
+  \begin{equation}\label{eq:cheb_norm}
+    0 \le \frac{1 - p_k(u)}{\sqrt{u}} \le k + 1.
+  \end{equation}
+  \item \emph{Exact 3-term Heavy-Ball realization:} For any linear system $A y = b$ with $h\opnorm{A}^2 \le \frac{1}{2}$, the sequence
+  \begin{equation}\label{eq:cheb_iter}
+    y_0 = 0, \qquad
+    y_1 = 2 h A^\top b, \qquad
+    y_{j+1} = y_j + \frac{j}{j+2}(y_j - y_{j-1}) - \frac{4(j+1)}{j+2}\, h A^\top(A y_j - b) \quad (j \ge 1)
+  \end{equation}
+  satisfies $b - A y_k = p_k(h A A^\top) b$ for every $k \ge 0$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Let $\theta \in (0, \frac{\pi}{2}]$ satisfy $\sin(\theta/2) = \sqrt{u}$, so $\cos\theta = 1 - 2u$ and $\sin\theta = 2\sqrt{u(1-u)} \ge \sqrt{2u}$ since $1 - u \ge \frac{1}{2}$.
+
+(1) $U_k(1) = k + 1$ gives $p_k(0) = 1$, and $|\sin((k+1)\theta)| \le (k+1)\sin\theta$ on $[0, \pi/2]$ gives $|p_k(u)| \le 1$.
+
+(2) Using $|\sin((k+1)\theta)| \le 1$ and $\sin\theta \ge \sqrt{2u}$,
+\[
+  (k+1)\sqrt{u}\,|p_k(u)| = \sqrt{u}\,\frac{|\sin((k+1)\theta)|}{\sin\theta} \le \frac{\sqrt{u}}{\sqrt{2u}} = \frac{1}{\sqrt{2}}.
+\]
+
+(3) Write $U_k(\cos\theta) = \sum_{j=0}^k \cos((k - 2j)\theta)$. Setting $\alpha = \theta/2 \in (0, \pi/4]$ (so $\sin\alpha = \sqrt{u} > 0$),
+\[
+  1 - p_k(u)
+  = \frac{1}{k+1}\sum_{j=0}^k \bigl(1 - \cos(2(k-2j)\alpha)\bigr)
+  = \frac{2}{k+1}\sum_{j=0}^k \sin^2((k-2j)\alpha).
+\]
+Since $|\sin(m\alpha)| \le \min(1, |m|\sin\alpha)$, we have $\sin^2(m\alpha) \le |m|\sin\alpha = |m|\sqrt{u}$. Because $\sum_{j=0}^k |k - 2j| = \lfloor (k+1)^2/2 \rfloor \le (k+1)^2/2$,
+\[
+  0 \le \frac{1 - p_k(u)}{\sqrt{u}} \le \frac{2}{k+1}\cdot\frac{(k+1)^2}{2} = k + 1.
+\]
+(Asymptotically the sharp constant in~\eqref{eq:cheb_norm} is $\frac{2}{\pi} \approx 0.63662$.)
+
+(4) Writing $U_j(1-2u) = (j+1)p_j(u)$ in $U_{j+1}(1-2u) = 2(1-2u)U_j(1-2u) - U_{j-1}(1-2u)$ gives
+\[
+  (j+2)p_{j+1}(u) = (j+2)p_j(u) + j(p_j(u) - p_{j-1}(u)) - 4(j+1)u\,p_j(u),
+\]
+which rearranges directly to~\eqref{eq:cheb_iter} since $r_j = b - A y_j = p_j(h A A^\top)b$ and $u = h A A^\top$.
+\end{proof}
+
+Applying Lemma~\ref{lem:cheb_bounds} in the singular value basis of $A$ immediately gives the Chebyshev analog of~\cite[Eq.~(2.2.1)]{richtarik2026}.
+
+\begin{proposition}[Chebyshev Norm-Residual Duality]\label{prop:duality}
+For any $A \in \R^{M \times N}$, $b \in \R^M \setminus \{0\}$, and step size $h > 0$ with $h\opnorm{A}^2 \le \frac{1}{2}$, the iterates $y_k$ of~\eqref{eq:cheb_iter} satisfy, for every $k \ge 0$ and every comparison vector $x \in \R^N$:
+\begin{equation}\label{eq:cheb_duality}
+  \norm{y_k} \le (k+1)\sqrt{h}\,\norm{b}, \qquad
+  \frac{\norm{A y_k - b}}{\norm{b}} \le \frac{\norm{A x - b}}{\norm{b}} + \frac{\norm{x}}{\sqrt{2h}\,(k+1)\,\norm{b}}.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Let $A = L \Sigma R^\top$ with singular values $s_i > 0$, $u_i = h s_i^2 \in (0, \frac{1}{2}]$, and $\omega = L^\top b$. Then $\xi_{k,i} := (R^\top y_k)_i = \frac{1 - p_k(u_i)}{s_i}\omega_i = \sqrt{h}\frac{1 - p_k(u_i)}{\sqrt{u_i}}\omega_i$, so~\eqref{eq:cheb_norm} yields $\norm{y_k} = \norm{\xi_k} \le (k+1)\sqrt{h}\norm{\omega} = (k+1)\sqrt{h}\norm{b}$. For the comparison bound, $b - A y_k = P_k(b - Ax) + P_k A x$ where $P_k = p_k(h A A^\top)$ satisfies $\opnorm{P_k} \le 1$ and
+\[
+  \opnorm{P_k A} = \max_i s_i |p_k(u_i)| = \frac{1}{\sqrt{h}}\max_i \sqrt{u_i}|p_k(u_i)| \le \frac{1}{\sqrt{2h}\,(k+1)}
+\]
+by~\eqref{eq:cheb_supp}. Applying the triangle inequality and dividing by $\norm{b}$ proves~\eqref{eq:cheb_duality}.
+\end{proof}
+
+\section{Main Complexity Collapse Theorems}
+
+Combining Proposition~\ref{prop:duality} with Richt\'arik's averaging lemma (\cite[Lemma~2.2.1]{richtarik2026}) and zero-obstruction test vectors (\cite[Lemma~2.2.2, \S2.2.4, and Corollary~A.14.2]{richtarik2026}) immediately yields our two main theorems.
+
+\begin{theorem}[Linear-Time $k_N = N$ RH Criterion via Undeflated Chebyshev $\nu = \frac{1}{2}$]\label{thm:cheb}
+Let $y_k^{\mathrm{Ch}}$ be the iterates of~\eqref{eq:cheb_iter} applied to $A = U^\top$, $b = w$, and $h_N = 1/(2N^3)$, and set $E_N^{\mathrm{Ch}}(k_N) := e_N(y_{k_N}^{\mathrm{Ch}})$.
+\begin{enumerate}
+  \item \textbf{Linear-time RH equivalence:} At $k_N = N$,
+  \[
+    \mathrm{RH} \iff \lim_{N \to \infty} E_N^{\mathrm{Ch}}(N) = 0 \iff \liminf_{N \to \infty} E_N^{\mathrm{Ch}}(N) = 0.
+  \]
+  \item \textbf{Minimal budget:} If $E_N^{\mathrm{Ch}}(k_N) \to 0$ along a sequence of dimensions, then $k_N/\sqrt{N} \to \infty$; conversely, under RH, $E_N^{\mathrm{Ch}}(k_N) \to 0$ whenever $k_N/\sqrt{N} \to \infty$.
+  \item \textbf{Off-line zero barrier and unconditional threshold:} If $\Theta > \frac{1}{2}$ and $E_N^{\mathrm{Ch}}(k_N) \to 0$ along a sequence, then
+  \[
+    \liminf \frac{\log k_N}{\log N} \ge \frac{r_-(\Theta)}{2} = \frac{7 + 2\Theta}{2(5 - 2\Theta)} > \frac{3}{4} + \frac{\Theta}{2} > 1.
+  \]
+  Conversely, $E_N^{\mathrm{Ch}}(\lceil N^r \rceil) \to 0$ holds whenever $r > \frac{r_+(\Theta)}{2} = \frac{5+4\Theta}{6}$, and $\Theta < 1$ holds if and only if some fixed $r < \frac{3}{2}$ gives $E_N^{\mathrm{Ch}}(\lceil N^r \rceil) \to 0$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Since $h_N \opnorm{U}^2 \le \frac{1}{2}$ and $2 h_N \norm{w}^2 = \frac{(N+1)(2N+1)}{6N^2} \in [\frac{1}{3}, 1]$ for all $N \ge 1$, Proposition~\ref{prop:duality} gives
+\begin{equation}\label{eq:cheb_exact_consts}
+  \norm{y_k^{\mathrm{Ch}}} \le \frac{k+1}{\sqrt{2}}, \qquad
+  e_N(y_k^{\mathrm{Ch}}) \le e_N(x) + \frac{\sqrt{3}\,\norm{x}}{k + 1} \qquad (\forall x \in \R^N).
+\end{equation}
+\emph{Sufficiency:} Under RH, for any fixed $\varepsilon > 0$, \cite[Lemma~2.2.1]{richtarik2026} provides $B_\varepsilon < \infty$ and vectors $x \in \R^N$ with $\norm{x} \le B_\varepsilon\sqrt{N}$ and $e_N(x) \le \varepsilon$ for all large $N$. Substituting into~\eqref{eq:cheb_exact_consts} gives $E_N^{\mathrm{Ch}}(k_N) \le \varepsilon + \sqrt{3}B_\varepsilon\sqrt{N}/(k_N+1) \to \varepsilon$ whenever $k_N/\sqrt{N} \to \infty$. For $\Theta > \frac{1}{2}$, \cite[\S A.6.1]{richtarik2026} produces fits $x$ with $e_N(x) \to 0$ and $\norm{x} = O(N^{r_+(\Theta)/2 + \eta})$ for every $\eta > 0$, so $k_N = \lceil N^r \rceil$ with $r > r_+(\Theta)/2$ drives $E_N^{\mathrm{Ch}} \to 0$.
+
+\emph{Necessity:} By~\cite[\S2.2.4, Step~4]{richtarik2026} (using a critical-line zero $\rho_0 = \frac{1}{2}+i\gamma_0$ and $M = N e^{-L}$ with $L = \min(\frac{1}{2}\log N, 1/E_N) \to \infty$), \emph{any} sequence of vectors $y \in \R^N$ with $e_N(y) \to 0$ satisfies $\norm{y}/\sqrt{N} \to \infty$; combined with $\norm{y_k^{\mathrm{Ch}}} \le (k+1)/\sqrt{2}$, this forces $k_N/\sqrt{N} \to \infty$. For any zero $\rho = \beta + i\gamma$ with $\beta > \frac{1}{2}$, \cite[\S2.2.4, Step~3 and Corollary~A.14.2]{richtarik2026} show that $e_N(y) \to 0$ forces $\norm{y} \ge c_\rho N^{3/4+\beta/2}$ and, more sharply, $\norm{y} \ge N^{r_-(\beta)/2 - \eta}$ for every $\eta > 0$ and large $N$. Comparing with $\norm{y_{k_N}^{\mathrm{Ch}}} \le (k_N+1)/\sqrt{2}$ yields $\liminf \frac{\log k_N}{\log N} \ge r_-(\Theta)/2 > 1$. Setting $k_N = N$ proves (1).
+\end{proof}
+
+\begin{remark}[Textbook Nesterov Accelerated Gradient]
+Standard 1983 Nesterov accelerated gradient (e.g., Chambolle--Dossal $\beta_j = \frac{j}{j+3}$ with $h_N = \frac{1}{2N^3}$) satisfies the same $O(1/k)$ residual comparison bound by Nesterov's estimate-sequence inequality $f_N(y_k) \le f_N(x) + \frac{2L\norm{x}^2}{(k+1)^2}$ (for all $x \in \R^N$) and empirically obeys $(k+1)\sqrt{u}|p_k^{\mathrm{NAG}}(u)| \le 1.17$, $|1-p_k^{\mathrm{NAG}}(u)|/((k+1)\sqrt{u}) \le 0.30$ on $(0, 0.83]$. We lead with Chebyshev $\nu=\frac{1}{2}$ because Lemma~\ref{lem:cheb_bounds} gives closed-form, zero-asymptotic constants $1/\sqrt{2}$ and $1$ in five lines.
+\end{remark}
+
+\begin{theorem}[Rank-1 Deflated GD and Sublinear $\sqrt{N}$ Deflated Chebyshev $\nu = \frac{1}{2}$]\label{thm:defl}
+Let $A_\perp = Q U^\top P$ and $h_N^\perp = \frac{1}{2N^2}$. For $k \ge 0$, let $y_k^{\mathrm{GD}\perp}$ (resp.\ $y_k^{\mathrm{Ch}\perp}$) be obtained by running $k$ steps of gradient descent (resp.\ Chebyshev $\nu=\frac{1}{2}$ iteration~\eqref{eq:cheb_iter}) on $A_\perp y_\perp = Q w$ from $0$ with step size $h_N^\perp$, and lifting to $y_{\mathrm{tot}} = \alpha(y_\perp)\hat{a} + y_\perp$ via~\eqref{eq:alpha_opt}.
+\begin{enumerate}
+  \item \textbf{Deflated GD (linear $k_N = N$ RH test):} For all $N \ge 1$, $k \ge 1$, and $x \in \R^N$,
+  \[
+    \norm{y_k^{\mathrm{GD}\perp}} \le 1 + \left(1 + \frac{\sqrt{3}}{\sqrt{N}}\right)\frac{\sqrt{k N}}{\sqrt{2}}, \qquad
+    e_N(y_k^{\mathrm{GD}\perp}) \le e_N(x) + \frac{\sqrt{6}\,\norm{x}}{\sqrt{k N}}.
+  \]
+  Hence $E_N^{\mathrm{GD}\perp}(k_N) \to 0$ requires $k_N \to \infty$, holds under RH for \emph{every} $k_N \to \infty$, satisfies $\mathrm{RH} \iff \lim E_N^{\mathrm{GD}\perp}(N) = 0$, obeys the off-line lower bound $\liminf \frac{\log k_N}{\log N} \ge r_-(\Theta) - 1 = \frac{2+4\Theta}{5-2\Theta} > 1$, and converges unconditionally at $k_N = N^2$.
+  \item \textbf{Deflated Chebyshev $\nu = \frac{1}{2}$ (sublinear $k_N = \lceil\sqrt{N}\rceil$ RH test):} For all $N \ge 1$, $k \ge 1$, and $x \in \R^N$,
+  \begin{equation}\label{eq:defl_cheb_bounds}
+    \norm{y_k^{\mathrm{Ch}\perp}} \le 1 + \left(1 + \frac{\sqrt{3}}{\sqrt{N}}\right)\frac{(k+1)\sqrt{N}}{\sqrt{2}}, \qquad
+    e_N(y_k^{\mathrm{Ch}\perp}) \le e_N(x) + \frac{\sqrt{3}\,\norm{x}}{(k+1)\sqrt{N}}.
+  \end{equation}
+  Consequently:
+  \begin{itemize}
+    \item At the \textbf{sublinear} budget $k_N = \lceil\sqrt{N}\rceil$ (costing $O(N^{3/2}\log N)$ flops and $O(N)$ memory):
+    \[
+      \mathrm{RH} \iff \lim_{N \to \infty} E_N^{\mathrm{Ch}\perp}(\lceil\sqrt{N}\rceil) = 0
+                  \iff \liminf_{N \to \infty} E_N^{\mathrm{Ch}\perp}(\lceil\sqrt{N}\rceil) = 0.
+    \]
+    \item Unconditionally, $E_N^{\mathrm{Ch}\perp}(k_N) \to 0 \implies k_N \to \infty$; under RH, \emph{every} $k_N \to \infty$ (even $k_N = \lceil\log\log N\rceil$) suffices.
+    \item If $\Theta > \frac{1}{2}$ and $E_N^{\mathrm{Ch}\perp}(k_N) \to 0$, then
+    \[
+      \liminf \frac{\log k_N}{\log N} \ge \frac{r_-(\Theta) - 1}{2} = \frac{1 + 2\Theta}{5 - 2\Theta} > \frac{1}{4} + \frac{\Theta}{2} > \frac{1}{2}.
+    \]
+    \item Unconditional convergence ($\Theta \le 1$) drops from $N^3$ to \textbf{linear} $k_N = N$, and $\Theta < 1$ holds if and only if some fixed $r < 1$ gives $E_N^{\mathrm{Ch}\perp}(\lceil N^r \rceil) \to 0$.
+  \end{itemize}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+By Theorem~\ref{thm:spectral}(2), $h_N^\perp \opnorm{A_\perp}^2 < \frac{1}{2}$ for every $N \ge 1$. For any $x \in \R^N$, setting $x_\perp = Px \in a^\perp$ gives $\norm{x_\perp} \le \norm{x}$ and $\norm{A_\perp x_\perp - Q w} = \norm{Q(U^\top x - w)} \le \norm{U^\top x - w}$. Moreover $\norm{Qw} \le \norm{w} \le N^{3/2}/\sqrt{2}$ (for $N \ge 2$, and $\norm{Qw}=0$ for $N=1$) while $\sqrt{2 h_N^\perp}\norm{w} = \frac{\norm{w}}{N} \ge \frac{\sqrt{N}}{\sqrt{3}}$. Applying Proposition~\ref{prop:duality} (and the Landweber bound of~\cite[Eq.~(2.2.1)]{richtarik2026} for GD) to $A_\perp y_\perp = Q w$ and combining with~\eqref{eq:defl_identities} proves~\eqref{eq:defl_cheb_bounds} and the GD bounds verbatim.
+
+Under RH, $\norm{x} \le B_\varepsilon \sqrt{N}$ cancels the $\sqrt{N}$ in the denominator of~\eqref{eq:defl_cheb_bounds}, yielding $E_N^{\mathrm{Ch}\perp}(k_N) \le \varepsilon + \sqrt{3}B_\varepsilon/(k_N+1) \to \varepsilon$ for \emph{any} $k_N \to \infty$. Conversely, any $y$ with $e_N(y) \to 0$ must satisfy $\norm{y}/\sqrt{N} \to \infty$ unconditionally (forcing $k_N \to \infty$) and $\norm{y} \ge N^{r_-(\beta)/2 - \eta}$ whenever $\zeta(\beta + i\gamma) = 0$ with $\beta > \frac{1}{2}$. Comparing against $\norm{y_{k_N}^{\mathrm{Ch}\perp}} = O(k_N\sqrt{N})$ forces $k_N \ge N^{(r_-(\beta)-1)/2 - \eta}$ (and $k_N \ge N^{r_-(\beta)-1 - 2\eta}$ for deflated GD). Since $\frac{r_-(\beta)-1}{2} > \frac{1}{2}$ for all $\beta > \frac{1}{2}$, evaluating at $k_N = \lceil\sqrt{N}\rceil$ separates $\Theta = \frac{1}{2}$ from $\Theta > \frac{1}{2}$.
+\end{proof}
+
+\begin{corollary}[Rank-1 Deflated Uniform Randomized Kaczmarz]\label{cor:kaczmarz}
+On Richt\'arik's original matrix $U^\top$, row $n=1$ carries squared norm $\norm{(U^\top)_{1,:}}^2 = \frac{N(N+1)(2N+1)}{6} \sim \frac{6}{\pi^2}\fnorm{U}^2$ ($\approx 60.8\%$ of all importance-sampled Kaczmarz draws in~\cite[\S2.5]{richtarik2026}), while row squared norms range over a factor $\Theta(N^3)$. By contrast, on the deflated residual matrix $E^\top$ ($U^\top P = -E^\top P$):
+\begin{enumerate}
+  \item Row $n = 1$ vanishes identically: $E_{m,1} = (m \bmod 1)/1 = 0$ for all $m$.
+  \item Every row $2 \le n \le N$ has uniform-order squared norm $\norm{(E^\top)_{n,:}}^2 = \sum_{m=1}^N \frac{(m \bmod n)^2}{n^2} \in \bigl[\frac{N}{8} - O(1),\, \frac{N}{3} + O(1)\bigr]$ (with $n=2$ giving $\lceil N/2 \rceil/4 \sim N/8$ and large $n \ll N$ giving $\sim N/3$), collapsing the max/min row-norm spread from $\Theta(N^3)$ to an $N$-independent constant $\le \frac{8}{3} \approx 2.67\times$.
+  \item Consequently, \emph{uniform} randomized Kaczmarz on $A_\perp y_\perp = Q w$ with step size $\eta_N = \frac{1}{2N}$ satisfies $\eta_N \norm{(A_\perp)_{n,:}}^2 < \frac{1}{2}$ for every row $n$, matches Deflated GD in expectation ($\mathbb{E}[N (A_\perp)_{n,:}^\top (A_\perp)_{n,:}] = A_\perp^\top A_\perp$), and drops the stochastic Kaczmarz RH budget from $k_N = N^2$ importance-sampled updates to linear $k_N = N$ uniform updates.
+\end{enumerate}
+\end{corollary}
+
+\section{Golden-Pair Low-Frequency Positivity and Two Practitioner Traps}
+
+Because $U_k(1-2u)$ has zeros in $(0, \frac{1}{2}]$, a single Chebyshev filter does not admit a direct division-by-$p_k(u)^2$ proof of the refined little-$o$ norm bound $\norm{y_k} = o(k\sqrt{N})$ (the analog of~\cite[Eq.~(2.2.35)]{richtarik2026}). A two-branch irrational pairing removes all oscillatory zeros while staying inside the Krylov subspace $\mathcal{K}_k$.
+
+\begin{theorem}[Golden-Pair Asymptotic Floor]\label{thm:golden}
+Let $\phi = \frac{1+\sqrt{5}}{2}$, and for $k \ge 4$ set $k_1 = \lfloor k/2 \rfloor$, $k_2 = \lfloor k/(2\phi) \rfloor$, and
+\begin{equation}\label{eq:golden}
+  p_k^{\mathrm{mix}}(u) := \frac{1}{2}\,p_{k_1}(u)^2 + \frac{1}{2}\,p_{k_2}(u)^2.
+\end{equation}
+Then $p_k^{\mathrm{mix}}$ is a real polynomial of degree $\le k$ with $p_k^{\mathrm{mix}}(0) = 1$, $0 \le p_k^{\mathrm{mix}}(u) \le 1$ on $[0, \frac{1}{2}]$, satisfying $(k+1)\sqrt{u}\,p_k^{\mathrm{mix}}(u) \le C_1$ and $(1 - p_k^{\mathrm{mix}}(u))/((k+1)\sqrt{u}) \le C_2$ uniformly. Moreover, for every fixed $A > 0$,
+\[
+  \liminf_{k \to \infty} \min_{u \in [0, 1/2],\; k\sqrt{u} \le A} p_k^{\mathrm{mix}}(u) \ge c(A) > 0,
+\]
+and consequently any sequence of dimensions with $e_N(y_{k_N}^{\mathrm{mix}\perp}) \to 0$ satisfies the strict little-$o$ bound $\norm{y_{k_N}^{\mathrm{mix}\perp}} = o(k_N\sqrt{N})$.
+\end{theorem}
+
+\begin{proof}
+Because $2k_1 \le k$ and $2k_2 \le k$, $\deg(p_k^{\mathrm{mix}}) \le k$. On $u = \sin^2(\theta/2) \in [0, \frac{1}{2}]$, $0 \le p_m(u)^2 \le \min(1, \frac{1}{2(m+1)^2 u})$, so $\sqrt{u}\,p_k^{\mathrm{mix}}(u) \le \min(\sqrt{u}, \frac{C}{k^2\sqrt{u}}) \le \frac{\sqrt{C}}{k}$, and $1 - p_m(u)^2 = (1 - p_m(u))(1 + p_m(u)) \le 2(m+1)\sqrt{u}$ by~\eqref{eq:cheb_norm}. On $I_A = \{k\sqrt{u} \le A\}$, setting $x = (k_1+1)\theta \in [0, 2A]$ gives $(k_2+1)\theta = (\phi^{-1} + O(k^{-1}))x$. Because $\phi^{-1}$ is irrational, $\sin(x)$ and $\sin(\phi^{-1}x)$ have no common positive zero, so $c(A) := \min_{x \in [0,2A]} \frac{1}{2}\bigl((\frac{\sin x}{x})^2 + (\frac{\sin(\phi^{-1}x)}{\phi^{-1}x})^2\bigr) > 0$ by compactness. Splitting singular values at $I_A$ exactly as in~\cite[\S2.2.4, Step~1]{richtarik2026} gives $\limsup \norm{y_{k_N}^{\mathrm{mix}\perp}}^2/(k_N^2 N) \le C/A^2$ for every $A > 0$; letting $A \to \infty$ proves $\norm{y_{k_N}^{\mathrm{mix}\perp}} = o(k_N\sqrt{N})$.
+\end{proof}
+
+\noindent\textbf{Finite-degree caveat.} The floor is asymptotic on shrinking windows. At $k=10$ the degrees are 5 and 3, so both $U_5(0)$ and $U_3(0)$ vanish at $u=1/2$. In general a common zero on the stated domain exists exactly when $g=\gcd(k_1+1,k_2+1)>1$, by taking $\theta=\pi/g$ and using the sine representation. A floating-point sine grid can miss even the endpoint zero.
+
+We now document two natural numerical-linear-algebra upgrades that \emph{break} the RH characterization if applied naively.
+
+\begin{theorem}[Adaptive CGNR Collapse and the Row-Jacobi Mellin-Shift Trap]\label{thm:traps}
+\leavevmode
+\begin{enumerate}
+  \item \textbf{CGNR dominance vs.\ Cayley--Hamilton collapse:} Let $y_k^{\mathrm{CG}}$ minimize $\norm{U^\top y - w}$ over $\mathcal{K}_k(UU^\top, Uw)$ (conjugate gradients on the normal equations). Then $e_N(y_k^{\mathrm{CG}}) \le e_N(y_k^{\mathrm{Ch}})$ for all $k, N \ge 1$ (so under RH, $e_N(y_{k_N}^{\mathrm{CG}}) \to 0$ whenever $k_N/\sqrt{N} \to \infty$). However, because $U^\top$ is invertible of size $N \times N$, Cayley--Hamilton forces $e_N(y_N^{\mathrm{CG}}) = 0$ identically for all $N \ge 1$ regardless of RH; thus unregularized CGNR at $k_N = N$ cannot certify RH.
+  \item \textbf{Row-Jacobi preconditioning shifts the Mellin abscissa:} Row $n$ of $U^\top$ has squared norm $\sim N^3/(3n^2)$, so left-Jacobi scaling $D_N = \mathrm{diag}(1, 2, \dots, N)$ replaces the objective by $\norm{D_N(U^\top y - w)}^2 / \norm{D_N w}^2$. In continuous Nyman--Beurling coordinates ($t = n/N$), this replaces $L^2((0,1), dt)$ by $L^2((0,1), t^2 dt)$. Since $\int_0^1 t^2 |t^{\rho-1}|^2\,dt = \frac{1}{2\operatorname{Re}\rho + 1}$ converges for all $\operatorname{Re}\rho > -\frac{1}{2}$ and the corresponding Mellin--Plancherel critical line shifts from $\sigma = \frac{1}{2}$ to $\sigma = \frac{3}{2}$ (where $\zeta(s)$ has no zeros), the left-preconditioned problem becomes blind to critical-strip zeros, and its low weighted residual can coincide with an $O(1)$ blowup of the true unweighted residual $e_N(y)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(1) Since $y_k^{\mathrm{Ch}} \in \mathcal{K}_k(UU^\top, Uw)$ and $U^\top y_k^{\mathrm{CG}} - w \perp U^\top \mathcal{K}_k$, Pythagoras gives $\norm{U^\top y_k^{\mathrm{CG}} - w}^2 \le \norm{U^\top y_k^{\mathrm{Ch}} - w}^2$. At $k = N$, $U U^\top$ is nonsingular so $\mathcal{K}_N$ contains $y^*$ whenever $w$ has non-degenerate spectral projections (or earlier if the minimal polynomial has degree $< N$), forcing $e_N(y_N^{\mathrm{CG}}) = 0$ unconditionally.
+
+(2) Under the change of measure $d\mu(t) = t^2 dt$ on $(0,1)$, the Mellin isometry $\mathcal{M}: L^2((0,1), t^2 dt) \to L^2(\operatorname{Re} s = \frac{3}{2})$ maps $f(t) \mapsto \int_0^1 f(t) t^{s-1}\,dt$ with
+\[
+  \int_0^1 t^2 |f(t)|^2\,dt = \frac{1}{2\pi}\int_{-\infty}^\infty \left|\mathcal{M}f\!\left(\tfrac{3}{2}+i\tau\right)\right|^2 d\tau.
+\]
+Since $\zeta(\frac{3}{2}+i\tau)$ is uniformly bounded away from zero on $\operatorname{Re} s = \frac{3}{2}$, the Nyman--Beurling subspace is dense in $L^2((0,1), t^2 dt)$ unconditionally (independent of RH), while small-$n$ errors near $t = 0$ are suppressed by $t^2$ in the weighted norm and remain uncontrolled in $L^2((0,1), dt)$.
+\end{proof}
+
+\section{Lean 4.37.1 Formal Verification and Experiments up to \texorpdfstring{$N = 65{,}536$}{N = 65,536}}
+
+\subsection{Zero-Mathlib Lean 4.37.1 Certificate}
+We formalized the complete finite algebraic, spectral, combinatorial, and Krylov core in the standalone file \texttt{\small RichtarikAcceleratedRH2026.lean}, importing \emph{only} Lean~4's built-in \texttt{Init} prelude (zero Mathlib, zero \texttt{sorry}, zero custom axioms, zero \texttt{native\_decide}, zero \texttt{@[extern]}). All $51$ theorems compile under Lean~4.37.1 and pass independent re-checking via \texttt{leanchecker --fresh}:
+\begin{itemize}
+  \item \emph{Exact $O(N\log N)$ summation by parts:} \texttt{\footnotesize matvecUT\_eq\_divisor\_suffix} and \texttt{\footnotesize matvecU\_eq\_prefix\_divisor} (Theorem~\ref{thm:nlogn} and Legendre's divisor-sum identity);
+  \item \emph{Rank-1 anatomy and norm bounds:} \texttt{\footnotesize rank1\_error\_row\_frob\_lt}, \texttt{\footnotesize rank1\_annihilation\_on\_a\_perp},\\ \texttt{\footnotesize u1\_first\_entry\_eq\_a\_norm\_sq}, and \texttt{\footnotesize three\_mul\_w\_norm\_sq\_ge\_N\_cubed} (Theorem~\ref{thm:spectral});
+  \item \emph{Chebyshev slope and recurrence:} \texttt{\footnotesize chebU\_at\_one}, \texttt{\footnotesize chebU\_deriv\_at\_one} ($3 U_k'(1) = k(k+1)(k+2)$, certifying $k \mapsto k^2$), \texttt{\footnotesize cheb\_three\_term\_heavy\_ball\_identity}, and \texttt{\footnotesize cheb\_abs\_weight\_sum\_le\_half\_sq} ($2\sum_{j=0}^k |k-2j| \le (k+1)^2$, Lemma~\ref{lem:cheb_bounds}(3));
+  \item \emph{Krylov optimality and scale invariance:} \texttt{\footnotesize cgnr\_krylov\_optimality}, \texttt{\footnotesize cauchy\_schwarz\_finite}, and \texttt{\footnotesize scale\_invariant\_rayleigh\_identity}.
+\end{itemize}
+
+\subsection{Numerical Verification on Apple M1 Max (\texorpdfstring{$N = 32$ to $N = 65{,}536$}{N = 32 to 65,536})}
+We implemented Theorem~\ref{thm:nlogn}'s $O(N\log N)$ matvecs and all six solvers in ANSI C99 (\texttt{clang -O3 -mcpu=native}, IEEE-754 double precision, no \texttt{-ffast-math}) and verified exact parity against dense matrices ($\le 1.7 \times 10^{-15}$ relative error; M\"obius exact solution $e_N(y^*) = 0.00 \times 10^0$ up to $N = 1{,}024$).
+
+At $N = 64$, our C99 GD reproduces Richt\'arik's Figure~2.2 to all reported digits: $e_{64}(y_{64}^{\mathrm{GD}}) = 0.791714$ (0.792), $e_{64}(y_{4096}^{\mathrm{GD}}) = 0.390991$ (0.391), and $e_{64}(y_{262144}^{\mathrm{GD}}) = 0.026542$ (0.027 / 2.65\%). Meanwhile, our 3-term Chebyshev recurrence matches the closed-form SVD expression $p_k(h_N s_i^2)$ to $1.11 \times 10^{-16}$, and across $N \in \{32, 64, 128, 256, 512\}$ the explicit rank-1 projector matches the exact second singular value to five decimal places:
+\[
+  \frac{\opnorm{A_\perp}^2}{N^2} = \frac{s_2(U)^2}{N^2} = 0.03757 < \frac{\fnorm{E}^2}{N^2} = 0.29153 < 1 \quad (N = 512),
+\]
+while $s_1(U)^2/N^3 = 0.54457 \to \pi^2/18 \approx 0.54831$.
+
+\begin{table}[t]
+\centering
+\caption{Head-to-head relative residuals $e_N(y)$ and wall-clock runtimes (Apple M1 Max, single CPU core, IEEE-754 double) from $N = 64$ to $N = 65{,}536$. All solvers use the exact $O(N\log N)$ matvec of Theorem~\ref{thm:nlogn}.}
+\label{tab:bench}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rcccccccc@{}}
+\toprule
+$N$ & GD ($N^2$) & Time & Defl.\ GD ($N$) & Time & Defl.\ Ch ($\sqrt{N}$) & Time & Defl.\ Ch ($N$) & CGNR ($\sqrt{N}$) \\
+\midrule
+$64$     & $0.390991$ & $3.8\,$ms    & $0.389599$ & $<0.1\,$ms  & $0.386086$ & $<0.1\,$ms & $0.056845$ & $0.028571$ \\
+$256$    & $0.180470$ & $149.1\,$ms  & $0.180251$ & $0.8\,$ms   & $0.261848$ & $0.1\,$ms  & $0.016069$ & $0.010556$ \\
+$1{,}024$ & $0.060626$ & $12{,}499\,$ms & $0.060591$ & $14.8\,$ms & $0.097788$ & $0.6\,$ms  & $0.006739$ & $0.007426$ \\
+$4{,}096$ & ---        & $O(N^3\log N)$ & $0.021511$ & $324.0\,$ms & $0.051570$ & $10.8\,$ms & $0.003865$ & $0.006230$ \\
+$16{,}384$& ---        & ---          & ---        & ---         & $0.034891$ & $61.8\,$ms & ---        & $0.005806$ \\
+$65{,}536$& ---        & ---          & ---        & ---         & $0.015398$ & $508.9\,$ms & ---       & $0.005501$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:bench} highlights three striking empirical confirmations:
+\begin{enumerate}
+  \item \emph{Exact mode-by-mode equivalence of Deflated GD($N$) and GD($N^2$):} Because $N h_N^\perp = N^2 h_N = \frac{1}{2N}$, Deflated GD at $k=N$ matches Richt\'arik's GD at $k=N^2$ to four significant digits ($0.060591$ vs.\ $0.060626$ at $N=1{,}024$) while running $845\times$ faster ($14.8\,$ms vs.\ $12.5\,$s, and $\sim 6{,}800\times$ faster than dense GD).
+  \item \emph{Sublinear scaling to $N = 65{,}536$ in half a second:} Deflated Chebyshev $\nu=\frac{1}{2}$ at $k = \sqrt{N} = 256$ reaches $e_{65536} = 0.015398$ in $508.9\,$ms (with certified iterate norm strictly below~\eqref{eq:defl_cheb_bounds} at every $N$, e.g., $273.09 \le 2137.29$ at $N = 4{,}096$), whereas naive $O(N^4)$ GD at $N=65{,}536$ would require $\sim 1.8 \times 10^{19}$ operations.
+  \item \emph{Uniform Kaczmarz verification (Corollary~\ref{cor:kaczmarz}):} At $N=1{,}024$, the original row squared norms span $3.58 \times 10^8\times$ with row~1 taking $61.12\%$ of importance-sampled draws, whereas $E^\top$ has row~1 identically zero and rows $2,\dots,1024$ bounded in $[0.1250 N,\, 0.3328 N]$ ($2.66\times$ spread). Averaged over 10 runs, $k = N$ \emph{uniform} deflated Kaczmarz updates already beat $k = N^2$ importance-sampled Richt\'arik Kaczmarz updates at both $N=64$ ($0.3934$ vs.\ $0.3976$, $64\times$ fewer steps) and $N=128$ ($0.2854$ vs.\ $0.2932$, $128\times$ fewer steps).
+  \item \emph{Experimental confirmation of the Jacobi trap:} At $N=256$ and $k=32$ Chebyshev steps, left-Jacobi scaling $\mathrm{diag}(n) U^\top$ drives the weighted residual to $0.12060$ while the true unweighted residual $e_{256}(y)$ rises to $1.66811$ ($>100\%$ error); two-sided scaling $\mathrm{diag}(n) U^\top \mathrm{diag}(1/m)$ drops $\kappa(U^\top)$ from $64{,}556.5$ to $413.6$ ($156\times$) precisely because of this $L^2(t^2 dt)$ Mellin shift.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+\bibitem{richtarik2026}
+P.~Richt\'arik, \emph{Convex Optimization and the Riemann Hypothesis}, v0.36a, KAUST, December 2026.
+
+\bibitem{brakhage1987}
+H.~Brakhage, \emph{On ill-posed problems and the method of conjugate gradients}, in Inverse and Ill-Posed Problems, Academic Press, 1987, pp.~165--175.
+
+\bibitem{hanke1991}
+M.~Hanke, \emph{Accelerated Landweber iterations for the solution of ill-posed equations}, Numerische Mathematik \textbf{60} (1991), 341--373.
+
+\bibitem{baezduarte2003}
+L.~B\'aez-Duarte, \emph{A strengthening of the Nyman--Beurling criterion for the Riemann hypothesis}, Atti Accad.\ Naz.\ Lincei Cl.\ Sci.\ Fis.\ Mat.\ Natur.\ Rend.\ Lincei (9) Mat.\ Appl.\ \textbf{14} (2003), 5--11.
+\end{thebibliography}
+
+\end{document}

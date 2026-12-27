@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "richtarik-sublinear-rh"
+version = "1.0.0"
+description = "Sublinear sqrt(N) Chebyshev acceleration, rank-1 spike deflation, uniform Kaczmarz, and O(N log N) matvecs for Richtarik's convex-optimization RH criterion (with Lean 4.37.1 certificate)."
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Jouni Helminen"}]
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+richtarik_sublinear_rh = ["fast_core.c"]
