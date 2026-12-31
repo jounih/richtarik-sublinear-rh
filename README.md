@@ -49,3 +49,5 @@ LEAN_PATH=".:$(lean --print-libdir)" leanchecker --fresh RichtarikAcceleratedRH2
 - `paper/main.pdf` & `paper/main.tex`: 12-page standalone paper (`0` warnings, `0` overfull boxes).
 - `lean/RichtarikAcceleratedRH2026.lean`: 51 zero-Mathlib Lean 4.37.1 theorems (`import Init` only, `0` `sorry`, `0` custom axioms).
 - `src/richtarik_sublinear_rh/`: Exact $O(N\log N)$ C99 engine + reusable `spike_deflated_chebyshev` and `deflated_uniform_kaczmarz` solvers.
+
+Contact: jouni@helminen.co
